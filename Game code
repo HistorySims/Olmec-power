@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Olmec Grind: Efficiency vs Equality</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&display=swap');
+    :root {
+      --bg: #121212;
+      --panel: #1e1e1e;
+      --border: #444;
+      --amber: #fbbf24;
+      --green: #34d399;
+      --blue: #60a5fa;
+      --red: #f87171;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      background-color: var(--bg);
+      color: #e5e5e5;
+      font-family: 'Roboto Mono', monospace;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      overflow-y: auto;
+      touch-action: pan-y;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    #dashboard {
+      width: 100%;
+      max-width: 600px;
+      background: var(--panel);
+      border-bottom: 4px solid var(--border);
+      padding: 10px 15px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+    }
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 10px;
+    }
+    .location-badge {
+      font-family: 'Press Start 2P', cursive;
+      font-size: 12px;
+      color: var(--amber);
+      text-transform: uppercase;
+      line-height: 1.3;
+    }
+    .sub-badge {
+      font-size: 10px;
+      color: #aaa;
+      text-align: right;
+      line-height: 1.3;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr 1fr;
+      gap: 6px;
+    }
+    .stat-card {
+      background: #2a2a2a;
+      padding: 6px;
+      border-radius: 4px;
+      border: 1px solid #555;
+      text-align: center;
+    }
+    .stat-label { font-size: 9px; color: #888; display: block; margin-bottom: 3px; }
+    .stat-val { font-size: 13px; font-weight: bold; color: #fff; }
+    .energy-bar {
+      width: 100%;
+      height: 6px;
+      background: #444;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 3px;
+    }
+    .energy-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #22c55e, #34d399);
+      transition: width 0.3s;
+    }
+    .lv-mode .location-badge { color: var(--amber); }
+    .tz-mode .location-badge { color: var(--green); }
+    #game-wrapper {
+      position: relative;
+      margin-top: 10px;
+      width: 95vw;
+      max-width: 512px;
+      aspect-ratio: 1 / 1;
+      border: 4px solid var(--border);
+      border-radius: 4px;
+      box-shadow: 0 0 20px rgba(0,0,0,0.5);
+      background: #000;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+    }
+    .popup-msg {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.92);
+      border: 2px solid white;
+      padding: 10px 20px;
+      border-radius: 8px;
+      color: white;
+      font-family: 'Press Start 2P';
+      font-size: 11px;
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+      z-index: 20;
+      max-width: 88%;
+      line-height: 1.4;
+    }
+    .popup-good { border-color: var(--green); color: var(--green); }
+    .popup-bad { border-color: var(--red); color: var(--red); }
+    .popup-info { border-color: var(--blue); color: var(--blue); }
+    #dialogue {
+      position: absolute;
+      left: 50%;
+      bottom: 8px;
+      transform: translateX(-50%);
+      width: 95%;
+      max-height: 40%;
+      overflow-y: auto;
+      background: rgba(0,0,0,0.92);
+      border: 2px solid #ddd;
+      border-radius: 8px;
+      padding: 10px 12px;
+      z-index: 25;
+      display: none;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    #dialogue .name {
+      font-family: 'Press Start 2P';
+      font-size: 10px;
+      color: var(--amber);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+    #dialogue .text {
+      font-size: 12px;
+      color: #e5e5e5;
+      line-height: 1.45;
+    }
+    #dialogue .hint {
+      margin-top: 8px;
+      font-size: 10px;
+      color: #aaa;
+      text-align: right;
+      font-family: 'Press Start 2P';
+    }
+    #info-section {
+      width: 95vw;
+      max-width: 512px;
+      margin-top: 15px;
+      margin-bottom: 50px;
+    }
+    .info-card {
+      background: #252525;
+      padding: 15px;
+      border-radius: 4px;
+      border-left: 4px solid #666;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+    }
+    .info-title {
+      font-family: 'Press Start 2P';
+      font-size: 12px;
+      margin-bottom: 10px;
+      color: #ddd;
+    }
+    .info-text {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #bbb;
+    }
+    #controls-layer {
+      position: absolute; 
+      inset: 0;
+      pointer-events: none;
+    }
+    .dpad-btn {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.1);
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 8px;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    .dpad-btn:active { background: rgba(255,255,255,0.4); }
+    .btn-up { bottom: 80px; right: 80px; width: 60px; height: 60px; }
+    .btn-down { bottom: 10px; right: 80px; width: 60px; height: 60px; }
+    .btn-left { bottom: 10px; right: 150px; width: 60px; height: 60px; }
+    .btn-right { bottom: 10px; right: 10px; width: 60px; height: 60px; }
+    .btn-act {
+      position: absolute; bottom: 20px; left: 20px;
+      width: 90px; height: 90px;
+      background: rgba(251, 191, 36, 0.35);
+      border: 2px solid var(--amber);
+      border-radius: 50%;
+      pointer-events: auto;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Press Start 2P'; font-size: 10px; color: white;
+      text-shadow: 1px 1px 0 #000;
+      text-align: center;
+      line-height: 1.2;
+      cursor: pointer;
+      z-index: 30;
+    }
+    .btn-act:active { background: var(--amber); color: black; text-shadow: none; }
+    #start-overlay {
+      position: absolute; inset: 0;
+      background: rgba(0,0,0,0.9);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      z-index: 50; pointer-events: auto;
+      padding: 10px;
+      text-align: center;
+    }
+    #big-start-btn {
+      padding: 20px 30px; font-size: 16px; font-family: 'Press Start 2P';
+      background: var(--green); color: black; border: none; cursor: pointer;
+      animation: pulse 2s infinite;
+    }
+    #big-start-btn:hover { background: #22c55e; }
+    @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+    #game-over {
+      position: absolute; inset: 0;
+      background: rgba(0,0,0,0.95);
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      z-index: 60; pointer-events: auto;
+      padding: 20px;
+      text-align: center;
+    }
+    #game-over h1 {
+      font-family: 'Press Start 2P';
+      font-size: 20px;
+      color: var(--red);
+      margin-bottom: 20px;
+    }
+    #game-over p {
+      font-size: 13px;
+      line-height: 1.6;
+      color: #bbb;
+      margin-bottom: 20px;
+      max-width: 90%;
+    }
+    #restart-btn {
+      padding: 15px 25px; font-size: 14px; font-family: 'Press Start 2P';
+      background: var(--green); color: black; border: none; cursor: pointer;
+    }
+  </style>
+</head>
+<body class="lv-mode">
+  <div id="dashboard">
+    <div class="header-row">
+      <div class="location-badge" id="ui-loc">LA VENTA</div>
+      <div class="sub-badge" id="ui-hint">Day 1 • Labor Due!</div>
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <span class="stat-label">ENERGY</span>
+        <span class="stat-val" id="ui-energy" style="color: var(--green);">100</span>
+        <div class="energy-bar"><div class="energy-fill" id="energy-fill" style="width: 100%;"></div></div>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">FOOD</span>
+        <span class="stat-val" id="ui-food" style="color: var(--green);">0</span>
+      </div>
+      <div class="stat-card" id="tool-card" style="display: none;">
+        <span class="stat-label">TOOL</span>
+        <span class="stat-val" id="ui-tool" style="color: var(--green);">10/10</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label" id="ui-mid-label">LABOR DUE</span>
+        <span class="stat-val" id="ui-mid" style="color: var(--red);">3</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label" id="ui-right-label">PALACE</span>
+        <span class="stat-val" id="ui-right" style="color: var(--amber);">S0</span>
+      </div>
+    </div>
+  </div>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas" width="512" height="512"></canvas>
+    <div id="controls-layer">
+      <div class="dpad-btn btn-up" id="btn-up"></div>
+      <div class="dpad-btn btn-down" id="btn-down"></div>
+      <div class="dpad-btn btn-left" id="btn-left"></div>
+      <div class="dpad-btn btn-right" id="btn-right"></div>
+      <div class="btn-act" id="btn-action">INTERACT</div>
+    </div>
+    <div id="popup" class="popup-msg">Event Text</div>
+    <div id="dialogue">
+      <div class="name" id="dlg-name">NAME</div>
+      <div class="text" id="dlg-text">Text</div>
+      <div class="hint">CLICK / TAP / SPACE to close</div>
+    </div>
+    <div id="start-overlay">
+      <div style="margin-bottom:20px; color:#aaa; font-size:10px; line-height:1.6; max-width: 90%;">
+        Actions cost ENERGY. Sleep in your HUT to rest.<br>
+        <strong style="color:var(--amber)">LA VENTA:</strong> Work on LABOR tiles (near the king) or arrested in 3 days!<br>
+        <strong style="color:var(--green)">TRES ZAPOTES:</strong> Free, but tools wear out and hut upgrades improve rest.
+      </div>
+      <button id="big-start-btn">START SIMULATION</button>
+    </div>
+    <div id="game-over">
+      <h1>GAME OVER</h1>
+      <p id="game-over-text">The guards have arrested you for failing to pay labor tribute.</p>
+      <button id="restart-btn">RESTART</button>
+    </div>
+  </div>
+  <div id="info-section">
+    <div class="info-card">
+      <div class="info-title" id="info-title">LA VENTA (AUTOCRACY)</div>
+      <div class="info-text" id="info-text">
+        The King demands <strong style="color:var(--amber)">labor tribute</strong>. Pay within 3 days or face arrest.
+        <br><br>
+        <strong style="color:var(--green)">PRO:</strong> Palace grows fast and magnificent.
+        <br>
+        <strong style="color:var(--red)">CON:</strong> Mandatory labor. Arrest if you refuse.
+        <br><br>
+        <em>Find the Portal (swirl) to try Tres Zapotes.</em>
+      </div>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const TILE = 32;
+    const W = 16, H = 16;
+    let gameActive = false;
+    let lastTime = 0;
+    let waterFrame = 0;
+    let tickCounter = 0;
+    let currentMode = 'laventa';
+    // ======== TIME / DAY SYSTEM (FIX) ========
+    // Day advances automatically on a timer (not only when sleeping),
+    // so you can't "avoid arrest by never sleeping".
+    const TICK_MS = 1000;        // run a "game day" check about every second-ish via accumulator
+    const DAY_SECONDS = 18;      // one in-game day ~18 seconds (tweak as desired)
+    let dayAccumMs = 0;
+    const state = {
+      energy: 100,
+      maxEnergy: 100,
+      food: 0,
+      carrying: 0,
+      day: 1,
+      // La Venta labor system
+      daysSinceLabor: 0,
+      laborDue: 3,
+      palaceStage: 0,
+      // Tres Zapotes
+      villageStage: 0,
+      myHutStage: 0,
+      toolDurability: 10,
+      maxToolDurability: 10,
+      hasTool: true,
+      tick: 0,
+    };
+    const player = { x: 8*TILE, y: 8*TILE, speed: 3, dir: 'down', gridX: 8, gridY: 8 };
+    // Updated maps: Palace LABOR areas separate from king
+    // FIXED: Moved Bin (5) to Column 1 (index 1) to avoid palace overlap
+    const GRID_LV_BASE = [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,0,0,10,0,0,0,0,0,0,0,0,1], // 10=King (centered, alone)
+      [1,0,0,0,6,0,0,0,6,0,0,0,0,0,0,1],  // 6=LABOR tiles away from king
+      [1,5,8,11,0,0,0,0,0,0,11,8,0,0,0,1], // 5=BIN (Moved left), 8=hut, 11=sleep
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,3,3,3,3,0,0,3,3,3,3,0,0,0,1],
+      [1,0,3,3,3,3,0,0,3,3,3,3,0,0,0,1],
+      [1,0,3,3,3,3,0,0,3,3,3,3,0,0,0,1],
+      [1,0,0,0,0,0,0,7,0,0,0,0,0,0,0,1],
+      [1,0,3,3,3,3,0,0,3,3,3,3,0,0,0,1],
+      [1,0,3,3,3,3,0,0,3,3,3,3,0,0,0,1],
+      [1,0,3,3,3,3,0,7,3,3,3,3,0,0,0,1],
+      [1,0,0,7,0,0,0,0,0,0,7,0,0,0,0,1], // 7=NPCs scattered
+      [1,1,1,1,0,0,0,0,0,0,1,1,1,1,1,1],
+      [1,1,1,1,1,0,0,9,0,0,1,1,1,1,1,1], // 9=Portal
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
+    const GRID_TZ_BASE = [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,13,7,0,0,0,0,0,0,1], // 13=Stone Pit, 7=Stone Worker NPC
+      [1,0,8,12,0,0,5,0,0,0,12,8,0,0,0,1], // 12=hut upgrade work tile, 5=bin
+      [1,0,0,11,0,0,0,0,0,0,11,0,0,0,0,1], // 11=sleep
+      [1,0,3,3,3,3,0,0,3,3,3,3,0,0,0,1],
+      [1,0,3,3,3,3,0,0,3,3,3,3,0,0,0,1],
+      [1,0,3,3,7,3,0,7,3,3,3,3,0,0,0,1], // NPCs including Balam
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,3,3,3,3,0,0,3,3,3,3,0,0,0,1],
+      [1,0,3,3,3,3,0,7,3,3,3,3,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,7,0,0,0,0,0,0,7,0,0,0,0,1], // NPCs
+      [1,1,1,1,0,0,6,0,0,0,1,1,1,1,1,1], // 6=Village plaza
+      [1,1,1,1,1,0,0,9,0,0,1,1,1,1,1,1], // Portal
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
+    let grid = cloneGrid(GRID_LV_BASE);
+    // More NPCs with diverse opinions
+    const NPCS = {
+      laventa: [
+        { x: 3, y: 12, name: "Farmer Xochi", lines: {
+            0:"Pay your labor or they'll take you. I've seen it happen.",
+            3:"My brother refused. They took him away. Haven't seen him since.",
+            6:"The palace is beautiful. Is it worth what we've lost?"
+        }},
+        { x: 10, y: 12, name: "Guard Tlaloc", lines: {
+            0:"Labor is mandatory. Go to the LABOR tiles. Three days, then arrest.",
+            3:"The king doesn't negotiate. Day three without labor? We come for you.",
+            6:"This system works. Order requires discipline. Work at the LABOR areas."
+        }},
+        { x: 7, y: 11, name: "Artisan Itzel", lines: {
+            0:"I carve jade for the elite. The pay is good... when it comes.",
+            3:"My skills built this grandeur. But my children go hungry while nobles feast.",
+            6:"I'm proud of my work. I hate what it represents."
+        }},
+        { x: 7, y: 8, name: "Priest Cipactli", lines: {
+            0:"The gods demand order. The king is their voice on earth.",
+            4:"These monuments will last forever. Your labor serves eternity.",
+            8:"Do you see the beauty we've created? This is divine will."
+        }},
+        { x: 6, y: 1, name: "King Ahau", lines: {
+            0:"I am the law. Work at the LABOR tiles or face consequences. Three days is generous.",
+            4:"See what discipline achieves? Magnificence. My laborers build below.",
+            8:"I am eternal. This palace is my legacy. Now work, or be removed."
+        }}
+      ],
+      treszapotes: [
+        { x: 3, y: 12, name: "Ana", lines: {
+            0:"No king tells me what to do. I fix MY hut first. Work tile is right by your hut.",
+            3:"We're free here. Free to prioritize our families. That's everything.",
+            6:"Slow progress? Maybe. But I sleep without fear."
+        }},
+        { x: 10, y: 12, name: "Carlos", lines: {
+            0:"In La Venta they build fast... and live in terror. I prefer this.",
+            3:"Upgrade your hut before the plaza. You need the energy recovery.",
+            6:"We're equals here. No one can force us. That's worth the slow growth."
+        }},
+        { x: 7, y: 10, name: "Elder Maya", lines: {
+            0:"We build together when we can. But family comes first. That's human.",
+            3:"This isn't paradise. People are self-interested. But at least we're honest about it.",
+            6:"The plaza grows slowly because everyone works on their own huts first. That's reality."
+        }},
+        { x: 7, y: 7, name: "Potter Yax", lines: {
+            0:"My pots are plain. But everyone eats from them equally.",
+            3:"No monuments here. Just families surviving together.",
+            5:"We don't have stone heads. We also don't have whips."
+        }},
+        { x: 3, y: 7, name: "Merchant Balam", lines: {
+            0:"Honestly? We need a strong leader. Someone to make everyone pitch in.",
+            3:"This 'freedom' means nothing gets done. The plaza is pathetic. We need discipline.",
+            6:"La Venta has its problems, but at least they BUILD something. We just argue."
+        }},
+        { x: 7, y: 2, name: "Stone Worker Kinich", lines: {
+            0:"I keep the stone pit stocked. Your tool will break - come back when it does.",
+            3:"Stone tools don't last forever. That's the cost of freedom - constant maintenance.",
+            6:"In La Venta, the king provides tools. Here, you make your own. Trade-offs everywhere."
+        }}
+      ]
+    };
+    function cloneGrid(g) { return JSON.parse(JSON.stringify(g)); }
+    function tileAt(x,y){ if(y<0||y>=H||x<0||x>=W) return 1; return grid[y][x]; }
+    function isSolid(x,y){
+      const t = tileAt(x,y);
+      return (t===1 || t===2);
+    }
+    // ======== UI HELPERS ========
+    function setActionLabel(){
+      const btn = document.getElementById('btn-action');
+      if(dialogueOpen()){
+        btn.innerText = "CLOSE";
+        return;
+      }
+      const npc = findNearbyNPC();
+      if(npc){
+        btn.innerText = "TALK";
+        return;
+      }
+      const t = tileAt(player.gridX, player.gridY);
+      if(t===3) btn.innerText = (currentMode==='treszapotes' ? "HARVEST" : "HARVEST");
+      else if(t===5) btn.innerText = "STORE";
+      else if(t===6) btn.innerText = (currentMode==='laventa' ? "LABOR" : "WORK");
+      else if(t===11) btn.innerText = "SLEEP";
+      else if(t===12) btn.innerText = "UPGRADE";
+      else if(t===13) btn.innerText = "TOOL";
+      else if(t===9) btn.innerText = "PORTAL";
+      else if(t===10) btn.innerText = "TALK";
+      else btn.innerText = "INTERACT";
+    }
+    function updateHUD(){
+      document.getElementById('ui-energy').innerText = Math.floor(state.energy);
+      document.getElementById('ui-food').innerText = state.food;
+      const energyPct = (state.energy / state.maxEnergy) * 100;
+      document.getElementById('energy-fill').style.width = energyPct + '%';
+      const midLabel = document.getElementById('ui-mid-label');
+      const mid = document.getElementById('ui-mid');
+      const rightLabel = document.getElementById('ui-right-label');
+      const right = document.getElementById('ui-right');
+      const hint = document.getElementById('ui-hint');
+      const toolCard = document.getElementById('tool-card');
+      const toolUI = document.getElementById('ui-tool');
+      if(currentMode==='laventa'){
+        toolCard.style.display = 'none';
+        midLabel.innerText = "LABOR DUE";
+        mid.innerText = state.laborDue;
+        mid.style.color = state.laborDue>0 ? "var(--red)" : "var(--green)";
+        rightLabel.innerText = "PALACE";
+        right.innerText = "S" + state.palaceStage;
+        right.style.color = "var(--amber)";
+        hint.innerHTML = `Day ${state.day} • ${state.daysSinceLabor}/3 days without labor`;
+      } else {
+        toolCard.style.display = 'block';
+        if(state.hasTool){
+          toolUI.innerText = state.toolDurability + '/' + state.maxToolDurability;
+          toolUI.style.color = state.toolDurability > 3 ? "var(--green)" : "var(--red)";
+        } else {
+          toolUI.innerText = "NONE";
+          toolUI.style.color = "var(--red)";
+        }
+        midLabel.innerText = "MY HUT";
+        mid.innerText = "S" + state.myHutStage;
+        mid.style.color = "var(--green)";
+        rightLabel.innerText = "VILLAGE";
+        right.innerText = "S" + state.villageStage;
+        right.style.color = "var(--blue)";
+        hint.innerHTML = `Day ${state.day} • ${state.hasTool ? 'Tool wears down' : 'Get a tool at STONE PIT'}`;
+      }
+      setActionLabel();
+    }
+    // ======== ENERGY (FIX: prevent popup spam at 0) ========
+    function useEnergy(amount){
+      const before = state.energy;
+      state.energy = Math.max(0, state.energy - amount);
+      updateHUD();
+      if(before > 0 && state.energy === 0){
+        showPopup("Exhausted! Sleep in your HUT!", "bad");
+      }
+    }
+    // ======== AUTOMATIC DAY ADVANCE (FIX) ========
+    function advanceDay(){
+      state.day += 1;
+      if(currentMode === 'laventa'){
+        if(state.laborDue > 0){
+          state.daysSinceLabor += 1;
+          if(state.daysSinceLabor >= 3){
+            gameOver("The guards arrested you for failing to pay labor tribute for 3 days. The King does not forgive.");
+            return;
+          }
+        } else {
+          // If somehow no labor due, don't punish
+          state.daysSinceLabor = 0;
+        }
+      }
+      updateHUD();
+    }
+    function sleep(){
+      if(state.energy >= state.maxEnergy * 0.9){
+        showPopup("Not tired yet.", "info");
+        return;
+      }
+      let restPct = 0.60;
+      if(currentMode === 'treszapotes'){
+        if(state.myHutStage >= 1) restPct = 0.70;
+        if(state.myHutStage >= 2) restPct = 0.80;
+        if(state.myHutStage >= 3) restPct = 0.90;
+        if(state.myHutStage >= 4) restPct = 1.00;
+      }
+      state.energy = Math.min(state.maxEnergy, state.energy + state.maxEnergy * restPct);
+      // Sleeping no longer advances the day (day advances automatically).
+      showPopup(`Slept! Energy +${Math.floor(restPct*100)}%`, "good");
+      updateHUD();
+    }
+    function gameOver(message){
+      document.getElementById('game-over-text').innerText = message;
+      document.getElementById('game-over').style.display = 'flex';
+      gameActive = false;
+    }
+    function restart(){
+      location.reload();
+    }
+    function setMode(mode){
+      currentMode = mode;
+      if(mode==='laventa'){
+        document.body.className = 'lv-mode';
+        document.getElementById('ui-loc').innerText = "LA VENTA";
+        document.getElementById('info-title').innerText = "LA VENTA (AUTOCRACY)";
+        document.getElementById('info-text').innerHTML = `
+          The King demands <strong style="color:var(--amber)">labor tribute</strong>. Pay within 3 days or guards arrest you.
+          <br><br>
+          <strong style="color:var(--green)">PRO:</strong> Palace grows fast.
+          <br>
+          <strong style="color:var(--red)">CON:</strong> Mandatory labor. Arrest for refusal.
+          <br><br>
+          <strong>Work at LABOR tiles.</strong>
+        `;
+        grid = cloneGrid(GRID_LV_BASE);
+      } else {
+        document.body.className = 'tz-mode';
+        document.getElementById('ui-loc').innerText = "TRES ZAPOTES";
+        document.getElementById('info-title').innerText = "TRES ZAPOTES (COOPERATIVE)";
+        document.getElementById('info-text').innerHTML = `
+          No king. No forced labor. True freedom.
+          <br><br>
+          <strong style="color:var(--green)">PRO:</strong> Keep all food. Upgrade hut for better rest (60%→100%).
+          <br>
+          <strong style="color:#bbb">REALITY:</strong> Village grows slowly. People prioritize families first.
+          <br><br>
+          <strong>Hut upgrade tile is beside your hut. Tools wear out.</strong>
+        `;
+        grid = cloneGrid(GRID_TZ_BASE);
+      }
+      player.x = 7*TILE; player.y = 7*TILE;
+      player.gridX = 7; player.gridY = 7;
+      updateHUD();
+    }
+    function showPopup(text, type){
+      const p = document.getElementById('popup');
+      p.innerText = text;
+      p.className = `popup-msg popup-${type}`;
+      p.style.opacity = 1;
+      setTimeout(()=>{ p.style.opacity = 0; }, 2200);
+    }
+    function openDialogue(name, text){
+      const box = document.getElementById('dialogue');
+      document.getElementById('dlg-name').innerText = name;
+      document.getElementById('dlg-text').innerText = text;
+      box.style.display = 'block';
+      setActionLabel();
+    }
+    function closeDialogue(){
+      document.getElementById('dialogue').style.display = 'none';
+      setActionLabel();
+    }
+    function dialogueOpen(){
+      return document.getElementById('dialogue').style.display === 'block';
+    }
+    function bestLine(npc, stage){
+      const keys = Object.keys(npc.lines).map(n=>parseInt(n,10)).sort((a,b)=>a-b);
+      let best = keys[0];
+      for(const k of keys){ if(k<=stage) best = k; }
+      return npc.lines[best];
+    }
+    function workAtPalace(){
+      if(state.energy < 20){
+        showPopup("Too tired! Sleep first.", "bad");
+        return;
+      }
+      if(state.laborDue <= 0){
+        showPopup("No labor due right now.", "info");
+        return;
+      }
+      useEnergy(20);
+      state.laborDue -= 1;
+      state.palaceStage += 1;
+      state.daysSinceLabor = 0;
+      if(state.palaceStage === 2) showPopup("Stone walls rise!", "good");
+      else if(state.palaceStage === 4) showPopup("Ornate carvings added!", "good");
+      else if(state.palaceStage === 6) showPopup("Jade decorations shimmer!", "good");
+      else if(state.palaceStage === 8) showPopup("Colossal stone heads!", "good");
+      else showPopup("Palace grows. Labor counted.", "good");
+      updateHUD();
+    }
+    function workOnMyHut(){
+      if(state.energy < 20){
+        showPopup("Too tired! Sleep first.", "bad");
+        return;
+      }
+      useEnergy(20);
+      state.myHutStage += 1;
+      const restLevels = ["60%", "70%", "80%", "90%", "100%"];
+      const newRest = restLevels[Math.min(state.myHutStage, 4)];
+      if(state.myHutStage === 1) showPopup(`Roof repaired! Rest: ${newRest}`, "good");
+      else if(state.myHutStage === 2) showPopup(`Walls reinforced! Rest: ${newRest}`, "good");
+      else if(state.myHutStage === 3) showPopup(`Storage added! Rest: ${newRest}`, "good");
+      else if(state.myHutStage === 4) showPopup(`Hut perfected! Rest: ${newRest}`, "good");
+      else showPopup(`Hut improved! Rest: ${newRest}`, "good");
+      updateHUD();
+    }
+    function workOnVillagePlaza(){
+      if(state.energy < 20){
+        showPopup("Too tired! Sleep first.", "bad");
+        return;
+      }
+      useEnergy(20);
+      state.villageStage += 1;
+      if(state.villageStage === 2) showPopup("Plaza corner cleared.", "info");
+      else if(state.villageStage === 4) showPopup("Meeting stone placed.", "info");
+      else showPopup("Plaza grows slowly.", "info");
+      updateHUD();
+    }
+    function tickProgress(){
+      state.tick++;
+      for(let y=0; y<H; y++){
+        for(let x=0; x<W; x++){
+          if(grid[y][x] === 4 && Math.random() > 0.94) grid[y][x] = 3;
+        }
+      }
+      if(currentMode === 'laventa' && state.tick % 500 === 0 && state.laborDue < 5){
+        state.laborDue += 1;
+        showPopup("New labor demanded!", "bad");
+        updateHUD();
+      }
+    }
+    // ======== TOOL WEAR (FIX) ========
+    function wearTool(amount){
+      if(currentMode !== 'treszapotes') return true;
+      if(!state.hasTool){
+        showPopup("Need a tool! Go to the Stone Pit.", "bad");
+        return false;
+      }
+      state.toolDurability -= amount;
+      if(state.toolDurability <= 0){
+        state.toolDurability = 0;
+        state.hasTool = false;
+        showPopup("Your tool broke!", "bad");
+        updateHUD();
+        return false;
+      }
+      updateHUD();
+      return true;
+    }
+    function interact(){
+      if(dialogueOpen()){ closeDialogue(); return; }
+      const gx = player.gridX;
+      const gy = player.gridY;
+      const t = tileAt(gx, gy);
+      const nearbyNPC = findNearbyNPC();
+      if(nearbyNPC){
+        const stage = (currentMode==='laventa') ? state.palaceStage : state.villageStage;
+        let line = bestLine(nearbyNPC, stage);
+        openDialogue(nearbyNPC.name, line);
+        return;
+      }
+      if(t === 3){
+        if(state.energy < 5){
+          showPopup("Too tired to harvest!", "bad");
+          return;
+        }
+        if(state.carrying >= 5){
+          showPopup("Bag full! Go to BIN.", "bad");
+          return;
+        }
+        // Tool wear only in Tres Zapotes (freedom = maintenance)
+        if(currentMode === 'treszapotes'){
+          if(!wearTool(1)) return;
+        }
+        useEnergy(5);
+        state.carrying += 1;
+        grid[gy][gx] = 4;
+        showPopup("+1 Corn", "good");
+        updateHUD();
+        return;
+      }
+      if(t === 5){
+        if(state.carrying <= 0){
+          showPopup("Nothing to deposit.", "info");
+          return;
+        }
+        state.food += state.carrying;
+        showPopup(`+${state.carrying} food stored!`, "good");
+        state.carrying = 0;
+        updateHUD();
+        return;
+      }
+      // Work tile
+      if(t === 6){
+        if(currentMode==='laventa'){
+          workAtPalace();
+        } else {
+          workOnVillagePlaza();
+        }
+        return;
+      }
+      // Sleep tile
+      if(t === 11){
+        sleep();
+        return;
+      }
+      // Hut upgrade tile (Tres Zapotes)
+      if(t === 12){
+        workOnMyHut();
+        return;
+      }
+      // Stone Pit (Tres Zapotes)
+      if(t === 13){
+        if(state.energy < 15){
+          showPopup("Too tired to craft tool!", "bad");
+          return;
+        }
+        if(state.hasTool && state.toolDurability === state.maxToolDurability){
+          showPopup("Tool is already perfect!", "info");
+          return;
+        }
+        useEnergy(15);
+        state.hasTool = true;
+        state.toolDurability = state.maxToolDurability;
+        showPopup("Crafted new stone tool!", "good");
+        updateHUD();
+        return;
+      }
+      // King
+      if(t === 10){
+        const stage = state.palaceStage;
+        let line = bestLine(NPCS.laventa[4], stage);
+        openDialogue("King Ahau", line);
+        return;
+      }
+      // Portal
+      if(t === 9){
+        if(currentMode==='laventa') setMode('treszapotes');
+        else setMode('laventa');
+        showPopup("Traveled through portal.", "good");
+        updateHUD();
+        return;
+      }
+      showPopup("Nothing here.", "info");
+      updateHUD();
+    }
+    function findNearbyNPC(){
+      const list = NPCS[currentMode];
+      const px = player.gridX, py = player.gridY;
+      for(const npc of list){
+        const d = Math.abs(npc.x - px) + Math.abs(npc.y - py);
+        if(d <= 1) return npc;
+      }
+      return null;
+    }
+    const keys = { ArrowUp:false, ArrowDown:false, ArrowLeft:false, ArrowRight:false };
+    // ======== INPUT (FIX: prevent "stuck" movement) ========
+    function clearMovementKeys(){
+      keys.ArrowUp = keys.ArrowDown = keys.ArrowLeft = keys.ArrowRight = false;
+    }
+    const bindTouch = (id, k) => {
+      const b = document.getElementById(id);
+      b.addEventListener('touchstart', (e)=>{ e.preventDefault(); keys[k]=true; }, {passive:false});
+      b.addEventListener('touchend', (e)=>{ e.preventDefault(); keys[k]=false; }, {passive:false});
+      b.addEventListener('touchcancel', (e)=>{ e.preventDefault(); keys[k]=false; }, {passive:false});
+      b.addEventListener('mousedown', (e)=>{ e.preventDefault(); keys[k]=true; });
+      b.addEventListener('mouseup', (e)=>{ e.preventDefault(); keys[k]=false; });
+      b.addEventListener('mouseleave', ()=>{ keys[k]=false; }); // mouse drag-off fix
+    };
+    bindTouch('btn-up','ArrowUp'); 
+    bindTouch('btn-down','ArrowDown');
+    bindTouch('btn-left','ArrowLeft'); 
+    bindTouch('btn-right','ArrowRight');
+    // global release (touch/mouse) to prevent stuck keys
+    window.addEventListener('mouseup', clearMovementKeys);
+    window.addEventListener('touchend', clearMovementKeys, {passive:true});
+    window.addEventListener('touchcancel', clearMovementKeys, {passive:true});
+    window.addEventListener('blur', clearMovementKeys);
+    document.getElementById('btn-action').addEventListener('touchstart', (e)=>{ e.preventDefault(); interact(); }, {passive:false});
+    document.getElementById('btn-action').addEventListener('click', (e)=>{ e.preventDefault(); interact(); });
+    document.getElementById('restart-btn').addEventListener('click', restart);
+    // Click anywhere on dialogue to close
+    document.getElementById('dialogue').addEventListener('click', (e)=> {
+      e.stopPropagation();
+      closeDialogue();
+    });
+    window.addEventListener('keydown', e => {
+      if(e.key === 'ArrowUp') keys.ArrowUp = true;
+      if(e.key === 'ArrowDown') keys.ArrowDown = true;
+      if(e.key === 'ArrowLeft') keys.ArrowLeft = true;
+      if(e.key === 'ArrowRight') keys.ArrowRight = true;
+      if(e.key === ' ' || e.code === 'Space') { 
+        e.preventDefault(); 
+        interact(); 
+      }
+    });
+    window.addEventListener('keyup', e => {
+      if(e.key === 'ArrowUp') keys.ArrowUp = false;
+      if(e.key === 'ArrowDown') keys.ArrowDown = false;
+      if(e.key === 'ArrowLeft') keys.ArrowLeft = false;
+      if(e.key === 'ArrowRight') keys.ArrowRight = false;
+    });
+    const startTrigger = (e) => {
+      e.preventDefault();
+      document.getElementById('start-overlay').style.display = 'none';
+      gameActive = true;
+      updateHUD();
+      showPopup("Talk to NPCs! Diverse opinions.", "info");
+      requestAnimationFrame(loop);
+    };
+    document.getElementById('big-start-btn').addEventListener('click', startTrigger);
+    document.getElementById('big-start-btn').addEventListener('touchstart', startTrigger, {passive:false});
+    function loop(ts){
+      if(!gameActive) return;
+      const dt = ts - lastTime;
+      lastTime = ts;
+      // accumulate for automatic day passage
+      dayAccumMs += dt;
+      if(dayAccumMs >= TICK_MS){
+        // convert ms to seconds
+        const secs = Math.floor(dayAccumMs / 1000);
+        dayAccumMs -= secs * 1000;
+        // every DAY_SECONDS, advance the day
+        // (approximate: count seconds in state.tick too)
+        state.tick += secs;
+        const dayThreshold = DAY_SECONDS;
+        // use modulo arithmetic by tracking seconds since last day in tickCounter-like space:
+        // easiest: keep a separate second counter
+      }
+      update();
+      draw();
+      tickCounter++;
+      if(tickCounter % 30 === 0) {
+        waterFrame = (waterFrame + 1) % 4;
+      }
+      if(tickCounter % 60 === 0) {
+        tickProgress();
+      }
+      // ======== Day timing: based on actual dt ========
+      // We'll use a cleaner accumulator here:
+      if(!loop._secAccum) loop._secAccum = 0;
+      loop._secAccum += dt/1000;
+      if(loop._secAccum >= DAY_SECONDS){
+        loop._secAccum -= DAY_SECONDS;
+        advanceDay();
+      }
+      requestAnimationFrame(loop);
+    }
+    function update(){
+      let dx=0, dy=0;
+      if(keys.ArrowUp) dy = -player.speed;
+      if(keys.ArrowDown) dy = player.speed;
+      if(keys.ArrowLeft) dx = -player.speed;
+      if(keys.ArrowRight) dx = player.speed;
+      if(dx!==0 || dy!==0){
+        useEnergy(0.05);
+        const nx = player.x+dx, ny = player.y+dy;
+        const top = Math.floor((ny+20)/TILE);
+        const bottom = Math.floor((ny+TILE-2)/TILE);
+        const left = Math.floor((nx+8)/TILE);
+        const right = Math.floor((nx+TILE-8)/TILE);
+        if(!isSolid(left,top) && !isSolid(right,top) && !isSolid(left,bottom) && !isSolid(right,bottom)){
+          player.x=nx; player.y=ny;
+        }
+        player.gridX = Math.floor((player.x+16)/TILE);
+        player.gridY = Math.floor((player.y+16)/TILE);
+        setActionLabel();
+      }
+    }
+    function draw(){
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0,0,512,512);
+      for(let y=0; y<H; y++){
+        for(let x=0; x<W; x++){
+          const t = grid[y][x];
+          const px = x*TILE, py = y*TILE;
+          if(t===1){
+            ctx.fillStyle = "#3b82f6"; 
+            ctx.fillRect(px,py,TILE,TILE);
+            if((x+y+waterFrame)%4===0){ 
+              ctx.fillStyle="#93c5fd"; 
+              ctx.fillRect(px+4,py+4,6,3); 
+            }
+          } else if(t===0){
+            ctx.fillStyle = "#22c55e"; 
+            ctx.fillRect(px,py,TILE,TILE);
+            ctx.fillStyle = "#4ade80"; 
+            ctx.fillRect(px+2,py+2,4,4);
+          } else if(t===2){
+            ctx.fillStyle = "#57534e"; 
+            ctx.fillRect(px,py,TILE,TILE);
+            ctx.fillStyle = "#444"; 
+            ctx.fillRect(px+4,py+4,24,24);
+          } else if(t===3){
+            ctx.fillStyle = "#a8a29e"; 
+            ctx.fillRect(px,py,TILE,TILE);
+            ctx.fillStyle = "#fbbf24"; 
+            ctx.beginPath(); 
+            ctx.arc(px+16,py+18,8,0,6.28); 
+            ctx.fill();
+            ctx.fillStyle = "#22c55e"; 
+            ctx.fillRect(px+14,py+4,4,12);
+          } else if(t===4){
+            ctx.fillStyle = "#a8a29e"; 
+            ctx.fillRect(px,py,TILE,TILE);
+            ctx.fillStyle = "#57534e"; 
+            ctx.beginPath(); 
+            ctx.arc(px+16,py+18,4,0,6.28); 
+            ctx.fill();
+          } else if(t===5){
+            ctx.fillStyle = "#713f12"; 
+            ctx.fillRect(px+2,py+4,28,28);
+            ctx.fillStyle = "#fbbf24";
+            ctx.font = "10px 'Press Start 2P'";
+            ctx.fillText("BIN", px+5, py+20);
+          } else if(t===6){
+            // Work tile - LABOR label in La Venta
+            ctx.fillStyle = "#111"; 
+            ctx.fillRect(px,py,TILE,TILE);
+            ctx.fillStyle = currentMode==='laventa' ? "#fbbf24" : "#60a5fa";
+            ctx.fillRect(px+8,py+8,16,16);
+            ctx.fillStyle = "#000"; 
+            ctx.fillRect(px+12,py+12,8,8);
+            if(currentMode === 'laventa'){
+              ctx.fillStyle = "#fbbf24";
+              ctx.font = "6px 'Press Start 2P'";
+              ctx.fillText("LABOR", px+3, py+6);
+            }
+          } else if(t===7){
+            // NPC drawn separately
+          } else if(t===8){
+            drawHut(px, py);
+          } else if(t===9){
+            ctx.fillStyle = "#000"; 
+            ctx.fillRect(px,py,TILE,TILE);
+            const colors = ["#ef4444","#eab308","#3b82f6","#a855f7"];
+            ctx.fillStyle = colors[waterFrame];
+            ctx.beginPath(); 
+            ctx.arc(px+16,py+16,10,0,6.28); 
+            ctx.fill();
+          } else if(t===10){
+            // King drawn separately
+          } else if(t===11){
+            // Sleep tile
+            ctx.fillStyle = "#1c1917";
+            ctx.fillRect(px+4,py+10,24,18);
+            ctx.fillStyle = "#e7e5e4";
+            ctx.fillRect(px+6,py+12,20,14);
+            ctx.fillStyle = "#fbbf24";
+            ctx.font = "8px 'Press Start 2P'";
+            ctx.fillText("ZZZ", px+8, py+10);
+          } else if(t===12){
+            // Hut upgrade tile
+            ctx.fillStyle = "#78716c";
+            ctx.fillRect(px+10,py+10,12,16);
+            ctx.fillStyle = "#92400e";
+            ctx.fillRect(px+14,py+14,4,8);
+            ctx.fillRect(px+10,py+14,12,4);
+          } else if(t===13){
+            // Stone Pit
+            ctx.fillStyle = "#57534e";
+            ctx.fillRect(px,py,TILE,TILE);
+            ctx.fillStyle = "#78716c";
+            ctx.fillRect(px+6,py+18,8,10);
+            ctx.fillRect(px+14,py+20,6,8);
+            ctx.fillRect(px+10,py+14,7,6);
+            ctx.fillRect(px+18,py+16,6,8);
+            ctx.fillStyle = "#e5e5e4";
+            ctx.font = "6px 'Press Start 2P'";
+            ctx.fillText("STONE", px+3, py+8);
+          }
+        }
+      }
+      if(currentMode==='laventa') drawPalaceOverlay();
+      else drawVillageOverlay();
+      drawNPCs();
+      drawKing();
+      drawPlayer();
+    }
+    function drawHut(px, py){
+      ctx.fillStyle = "#3a2a14";
+      ctx.fillRect(px+4,py+10,24,20);
+      ctx.fillStyle = "#1c1917";
+      ctx.fillRect(px+12,py+20,8,10);
+      ctx.fillStyle = "#8b5e34";
+      ctx.beginPath();
+      ctx.moveTo(px+2,py+10);
+      ctx.lineTo(px+16,py+2);
+      ctx.lineTo(px+30,py+10);
+      ctx.fill();
+      if(currentMode === 'treszapotes' && px === 2*TILE && state.myHutStage > 0){
+        if(state.myHutStage >= 1){
+          ctx.fillStyle = "#d97706";
+          ctx.fillRect(px+22,py+12,4,4);
+        }
+        if(state.myHutStage >= 2){
+          ctx.fillStyle = "#92400e";
+          ctx.fillRect(px+6,py+12,3,8);
+          ctx.fillRect(px+23,py+12,3,8);
+        }
+        if(state.myHutStage >= 3){
+          ctx.fillStyle = "#78716c";
+          ctx.fillRect(px+2,py+26,6,4);
+        }
+        if(state.myHutStage >= 4){
+          ctx.fillStyle = "#fbbf24";
+          ctx.fillRect(px+14,py+6,4,2);
+        }
+      }
+    }
+    function drawPalaceOverlay(){
+      const stage = state.palaceStage;
+      const baseX = 6, baseY = 3;
+      if(stage === 0) return;
+      const tiers = Math.min(4, Math.ceil(stage / 2));
+      for(let tier = 0; tier < tiers; tier++){
+        const tierWidth = 5 - tier;
+        const tierHeight = 1;
+        for(let yy=0; yy<tierHeight; yy++){
+          for(let xx=0; xx<tierWidth; xx++){
+            const px = (baseX - tierWidth/2 + xx + 0.5)*TILE;
+            const py = (baseY + tier + yy)*TILE;
+            ctx.fillStyle = tier % 2 === 0 ? "#44403c" : "#57534e";
+            ctx.fillRect(px,py,TILE,TILE);
+            ctx.fillStyle = "#292524";
+            ctx.fillRect(px+2,py+2,TILE-4,TILE-4);
+            ctx.fillStyle = "#78716c";
+            ctx.fillRect(px+4,py+4,TILE-8,TILE-8);
+          }
+        }
+      }
+      if(stage >= 4){
+        ctx.fillStyle = "#a3a3a3";
+        const carvingY = (baseY+1)*TILE + 8;
+        for(let i=0;i<8;i++){
+          const carvingX = (baseX-1)*TILE + 8 + i*12;
+          ctx.fillRect(carvingX, carvingY, 3, 3);
+          ctx.fillRect(carvingX+1, carvingY+4, 2, 4);
+        }
+      }
+      if(stage >= 6){
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect((baseX+1)*TILE, (baseY+1)*TILE + 6, 6, 6);
+        ctx.fillRect((baseX-1)*TILE, (baseY+1)*TILE + 6, 6, 6);
+        ctx.fillStyle = "#60a5fa";
+        ctx.fillRect((baseX)*TILE + 12, (baseY+2)*TILE + 10, 8, 4);
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillRect((baseX)*TILE + 14, (baseY+1)*TILE + 18, 4, 4);
+      }
+      if(stage >= 8){
+        drawStoneHead((baseX+2)*TILE, (baseY+2)*TILE);
+        if(stage >= 10) drawStoneHead((baseX-2)*TILE, (baseY+2)*TILE);
+      }
+      if(stage >= 5){
+        ctx.fillStyle = "#1c1917";
+        ctx.fillRect((baseX-2)*TILE + 16, (baseY+2)*TILE, 6, 32);
+        ctx.fillRect((baseX+2)*TILE + 10, (baseY+2)*TILE, 6, 32);
+      }
+    }
+    function drawVillageOverlay(){
+      const s = state.villageStage;
+      if(s >= 2){
+        const px = 6*TILE, py = 13*TILE;
+        const size = Math.min(3, 1 + Math.floor(s/2));
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillRect(px, py, TILE*size, TILE*0.5);
+        ctx.strokeStyle = "#94a3b8";
+        ctx.strokeRect(px, py, TILE*size, TILE*0.5);
+      }
+    }
+    function drawStoneHead(px,py){
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.beginPath();
+      ctx.ellipse(px+16, py+28, 15, 6, 0, 0, Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle = "#57534e";
+      ctx.beginPath();
+      ctx.arc(px+16, py+16, 15, 0, Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle = "#292524";
+      ctx.fillRect(px+3, py+4, 26, 10);
+      ctx.fillRect(px+6, py+2, 20, 4);
+      ctx.fillStyle = "#1c1917";
+      ctx.fillRect(px+8, py+14, 5, 5);
+      ctx.fillRect(px+19, py+14, 5, 5);
+      ctx.fillRect(px+14, py+18, 4, 6);
+      ctx.fillRect(px+11, py+24, 10, 3);
+    }
+    function drawNPCs(){
+      const list = NPCS[currentMode];
+      for(const npc of list){
+        const px = npc.x*TILE, py = npc.y*TILE;
+        ctx.fillStyle = "#111";
+        ctx.fillRect(px+8,py+12,16,16);
+        ctx.fillStyle = "#fca5a5";
+        ctx.fillRect(px+8,py+4,16,12);
+        ctx.fillStyle = currentMode==='laventa' ? "#dc2626" : "#34d399";
+        ctx.fillRect(px+8,py+2,16,4);
+      }
+    }
+    function drawKing(){
+      if(currentMode !== 'laventa') return;
+      const px = 6*TILE, py = 1*TILE;
+      ctx.fillStyle = "#78716c";
+      ctx.fillRect(px+2,py+8,28,22);
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillRect(px+4,py+10,24,18);
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(px+10,py+14,12,14);
+      ctx.fillStyle = "#fca5a5";
+      ctx.fillRect(px+10,py+6,12,10);
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillRect(px+8,py+4,16,4);
+      ctx.fillRect(px+10,py+2,3,3);
+      ctx.fillRect(px+15,py+1,2,4);
+      ctx.fillRect(px+19,py+2,3,3);
+    }
+    function drawPlayer(){
+      ctx.fillStyle = "#3b82f6";
+      ctx.fillRect(player.x+8, player.y+12, 16, 16);
+      ctx.fillStyle = "#fca5a5";
+      ctx.fillRect(player.x+8, player.y+2, 16, 12);
+      if(state.carrying > 0){
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillRect(player.x+4, player.y+14, 8, 8);
+        ctx.fillStyle = "#000";
+        ctx.font = "10px 'Press Start 2P'";
+        ctx.fillText(String(state.carrying), player.x+6, player.y+22);
+      }
+    }
+    setMode('laventa');
+    updateHUD();
+  </script>
+</body>
+</html>
+
